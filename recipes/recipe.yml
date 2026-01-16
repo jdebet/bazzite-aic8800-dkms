@@ -22,12 +22,19 @@ modules:
   - type: script
     snippets:
       - |
-        echo "Installing AIC8800 Wi-Fi Firmware..."
-        git clone https://github.com/lynx-9/aic8800-usb-dkms.git /tmp/aic8800
+        echo "Downloading AIC8800 Wi-Fi Firmware..."
+        # Using a reliable mirror for the firmware blobs
+        curl -L https://github.com/geniuskidkanyi/aic8800/archive/refs/heads/main.tar.gz -o /tmp/aic8800.tar.gz
+        mkdir -p /tmp/aic-src
+        tar -xzf /tmp/aic8800.tar.gz -C /tmp/aic-src --strip-components=1
+        
+        # This repo uses a folder called 'blobs' for the firmware
+        echo "Installing firmware to /usr/lib/firmware/aic8800..."
         mkdir -p /usr/lib/firmware/aic8800
-        cp -r /tmp/aic8800/firmware/* /usr/lib/firmware/aic8800/
+        cp -r /tmp/aic-src/blobs/* /usr/lib/firmware/aic8800/
         
         echo "Adding UGREEN USB Modeswitch Rule..."
+        # This forces the adapter to switch from 'Storage' to 'Wi-Fi' mode
         echo 'ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="a69c", ATTR{idProduct}=="5721", RUN+="/usr/sbin/usb_modeswitch -KQ -v 0xa69c -p 0x5721"' > /usr/lib/udev/rules.d/99-ugreen-wifi.rules
 
   - type: signing
