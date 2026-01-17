@@ -18,23 +18,37 @@ modules:
       - kernel-devel
       - git
       - usb_modeswitch
+      - make
+      - gcc
 
   - type: script
     snippets:
       - |
-        echo "Downloading AIC8800 Wi-Fi Firmware..."
-        # Using a reliable mirror for the firmware blobs
+        echo "Building AIC8800 Driver from source..."
+        # 1. Get the source
         curl -L https://github.com/geniuskidkanyi/aic8800/archive/refs/heads/main.tar.gz -o /tmp/aic8800.tar.gz
         mkdir -p /tmp/aic-src
         tar -xzf /tmp/aic8800.tar.gz -C /tmp/aic-src --strip-components=1
         
-        # This repo uses a folder called 'blobs' for the firmware
-        echo "Installing firmware to /usr/lib/firmware/aic8800..."
+        # 2. Compile the driver
+        # We point it to the kernel headers installed by rpm-ostree above
+        cd /tmp/aic-src/src
+        make -C /lib/modules/$(rpm -q kernel-devel --queryformat '%{VERSION}-%{RELEASE}.%{ARCH}')/build M=$(pwd) modules
+        
+        # 3. Install the Compiled Modules (.ko files)
+        MOD_DIR="/usr/lib/modules/$(rpm -q kernel-devel --queryformat '%{VERSION}-%{RELEASE}.%{ARCH}')/extra"
+        mkdir -p "$MOD_DIR"
+        cp aic8800_fdrv/aic8800_fdrv.ko "$MOD_DIR/"
+        cp aic_load_fw/aic_load_fw.ko "$MOD_DIR/"
+        
+        # 4. Install Firmware Blobs
         mkdir -p /usr/lib/firmware/aic8800
         cp -r /tmp/aic-src/blobs/* /usr/lib/firmware/aic8800/
         
-        echo "Adding UGREEN USB Modeswitch Rule..."
-        # This forces the adapter to switch from 'Storage' to 'Wi-Fi' mode
+        # 5. Add Modeswitch Rule
         echo 'ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="a69c", ATTR{idProduct}=="5721", RUN+="/usr/sbin/usb_modeswitch -KQ -v 0xa69c -p 0x5721"' > /usr/lib/udev/rules.d/99-ugreen-wifi.rules
+        
+        # 6. Update module dependencies so the kernel 'sees' the new files
+        depmod -a $(rpm -q kernel-devel --queryformat '%{VERSION}-%{RELEASE}.%{ARCH}')
 
   - type: signing
